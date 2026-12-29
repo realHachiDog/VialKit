@@ -9,5 +9,6 @@ ignore:
   - .agents
   - .vscode
   - README.md
+  - CHANGELOG.md
   - LICENSE
   - z_Assets

@@ -26,8 +26,26 @@ local scrollChild  = nil
 local modeButtons  = {}
 local catButtons   = {}
 local rowPool      = {}
-local expandedId   = nil
+local expandedKey  = nil
 local lastAnalysis = {}
+
+local function GetOwnedCountSafe(itemId)
+    if type(itemId) ~= "number" then return 0 end
+    if C_Item and C_Item.GetItemCount then
+        local ok, n = pcall(C_Item.GetItemCount, itemId, true)
+        if ok and not VK.IsSecretValue(n) and type(n) == "number" then
+            return n
+        end
+    end
+    local legacyCount = rawget(_G, "GetItemCount")
+    if type(legacyCount) == "function" then
+        local ok, n = pcall(legacyCount, itemId, true)
+        if ok and not VK.IsSecretValue(n) and type(n) == "number" then
+            return n
+        end
+    end
+    return 0
+end
 
 local function CreateBorderedBtn(parent, text, w, h, onClick)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
@@ -161,8 +179,8 @@ local function AcquireRow(idx)
         if GameTooltip then GameTooltip:Hide() end
     end)
     iconBtn:SetScript("OnClick", function()
-        if r._vkCanExpand then
-            expandedId = (expandedId == r._vkItemId) and nil or r._vkItemId
+        if r._vkCanExpand and r._vkSlotKey then
+            expandedKey = (expandedKey == r._vkSlotKey) and nil or r._vkSlotKey
             VK:RefreshMainFrame()
         end
     end)
@@ -181,6 +199,56 @@ local function AcquireRow(idx)
     noteFS:SetWordWrap(false)
     noteFS:SetTextColor(0.58, 0.66, 0.78)
     r.noteFS = noteFS
+
+    -- Compact Alt selector button (only visible when slot has non-stacking alternatives)
+    local altBtn = CreateBorderedBtn(r, VK.L["BTN_ALT"] or "Alt", 36, 18, nil)
+    altBtn:SetPoint("TOPLEFT", r, "TOPLEFT", 264, -14)
+    altBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    altBtn:SetScript("OnClick", function(_, button)
+        if not r._vkSlot then return end
+        if button == "RightButton" then
+            VK:CycleSlotItem(r._vkSlot)
+        else
+            expandedKey = (expandedKey == r._vkSlot.key) and nil or r._vkSlot.key
+            VK:RefreshMainFrame()
+        end
+    end)
+    altBtn:SetScript("OnEnter", function(self)
+        self:SetBackdropBorderColor(0.98, 0.80, 0.30, 1.0)
+        if not (r._vkSlot and GameTooltip) then return end
+        local L = VK.L or {}
+        local slot = r._vkSlot
+        local activeId = VK:GetActiveSlotItem(slot)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local hdrStack = (slot.stack and slot.stack ~= "") and ("  |cff94A3B8[" .. slot.stack .. "]|r") or ""
+        GameTooltip:AddLine((L["LBL_ALTS_HEADER"] or "Alternatives (Pick 1 — Non-Stacking):") .. hdrStack, 0.96, 0.78, 0.28)
+        for j = 1, #slot.alts do
+            local aid = slot.alts[j]
+            local aMeta = VK.ITEMS[aid]
+            local aName = VK.GetItemNameSafe(aid) or (aMeta and aMeta.note) or ("Item #" .. aid)
+            local aPrice = VK:GetItemPrice(aid)
+            local pTxt = aPrice and VK.FormatMoney(aPrice) or "|cff64748B-|r"
+            local tags = ""
+            if j == 1 then tags = tags .. " |cff38D975[" .. (L["LBL_BIS_TAG"] or "BiS") .. "]|r" end
+            if aid == activeId then tags = tags .. " |cffFBBF24[" .. (L["LBL_ACTIVE"] or "Active") .. "]|r" end
+            GameTooltip:AddDoubleLine(aName .. tags, pTxt, 0.92, 0.95, 0.99, 1, 1, 1)
+        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L["LBL_ALT_TIP_HINT"] or "Left-Click: Expand  •  Right-Click: Quick Swap", 0.58, 0.66, 0.78)
+        GameTooltip:Show()
+    end)
+    altBtn:SetScript("OnLeave", function(self)
+        if self._vkPinned then
+            self:SetBackdropColor(0.14, 0.12, 0.06, 0.96)
+            self:SetBackdropBorderColor(0.92, 0.72, 0.24, 0.98)
+        else
+            self:SetBackdropColor(0.08, 0.10, 0.15, 0.95)
+            self:SetBackdropBorderColor(0.25, 0.31, 0.41, 0.90)
+        end
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    altBtn:Hide()
+    r.altBtn = altBtn
 
     -- Editable goal stepper: [-] Have/Goal [+]
     local minusBtn = CreateBorderedBtn(r, "-", 18, 18, function()
@@ -210,7 +278,7 @@ local function AcquireRow(idx)
     -- Pill-styled status badge
     local badgeBg = CreateFrame("Frame", nil, r, "BackdropTemplate")
     badgeBg:SetSize(82, 20)
-    badgeBg:SetPoint("TOPLEFT", r, "TOPLEFT", 412, -13)
+    badgeBg:SetPoint("TOPLEFT", r, "TOPLEFT", 410, -13)
     badgeBg:SetBackdrop({ bgFile = WHITE_TEX, edgeFile = WHITE_TEX, edgeSize = 1 })
     local badgeFS = badgeBg:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     badgeFS:SetPoint("CENTER", 0, 0)
@@ -219,12 +287,12 @@ local function AcquireRow(idx)
     r.badgeFS = badgeFS
 
     local priceFS = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    priceFS:SetPoint("TOPLEFT", r, "TOPLEFT", 500, -17)
-    priceFS:SetWidth(84)
+    priceFS:SetPoint("TOPLEFT", r, "TOPLEFT", 496, -17)
+    priceFS:SetWidth(72)
     priceFS:SetJustifyH("RIGHT")
     r.priceFS = priceFS
 
-    local ahBtn = CreateBorderedBtn(r, VK.L["BTN_AH"] or "AH", 38, 22, function()
+    local ahBtn = CreateBorderedBtn(r, VK.L["BTN_AH"] or "AH", 34, 22, function()
         if r._vkItemId and VK.SearchItemOnAH then
             VK:SearchItemOnAH(r._vkItemId)
         end
@@ -232,21 +300,67 @@ local function AcquireRow(idx)
     ahBtn:SetPoint("TOPRIGHT", r, "TOPRIGHT", -8, -12)
     r.ahBtn = ahBtn
 
-    local matsBtn = CreateBorderedBtn(r, VK.L["BTN_MATS"] or "Mats", 46, 22, function()
-        if not r._vkItemId then return end
-        expandedId = (expandedId == r._vkItemId) and nil or r._vkItemId
+    local matsBtn = CreateBorderedBtn(r, VK.L["BTN_MATS"] or "Mats", 40, 22, function()
+        if not r._vkSlotKey then return end
+        expandedKey = (expandedKey == r._vkSlotKey) and nil or r._vkSlotKey
         VK:RefreshMainFrame()
     end)
-    matsBtn:SetPoint("RIGHT", ahBtn, "LEFT", -5, 0)
+    matsBtn:SetPoint("RIGHT", ahBtn, "LEFT", -4, 0)
     r.matsBtn = matsBtn
 
-    -- Expandable inline reagent breakdown inset panel
+    -- Optional Guild Ledger Work Order button (shown only when Guild Ledger API v2 is available & item is craftable)
+    local woBtn = CreateBorderedBtn(r, VK.L["BTN_ORDER"] or "WO", 32, 22, nil)
+    woBtn:SetPoint("RIGHT", matsBtn, "LEFT", -4, 0)
+    woBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    woBtn:SetScript("OnClick", function(_, button)
+        if not (r._vkInfo and VK.SendWorkOrderToGuildLedger) then return end
+        VK:SendWorkOrderToGuildLedger(r._vkInfo, button == "RightButton")
+    end)
+    woBtn:SetScript("OnEnter", function(self)
+        self:SetBackdropBorderColor(0.95, 0.76, 0.28, 1.0)
+        if not (r._vkInfo and GameTooltip) then return end
+        local L = VK.L or {}
+        local info = r._vkInfo
+        local needQty = math.max(1, info.missing or info.goal or 1)
+        local haveMats = (info.matDetails and #info.matDetails > 0 and (info.craftableNow or 0) >= needQty)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Guild Ledger Work Order", 0.90, 0.72, 0.26)
+        local matTxt = haveMats and "|cff38D975Mats ready (Bags + Bank)|r" or "|cffFBBF24Need mats|r"
+        GameTooltip:AddDoubleLine("Quantity: x" .. tostring(needQty), matTxt, 0.85, 0.88, 0.92, 1, 1, 1)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L["LBL_GUILD_CRAFTERS"] or "Guild Crafters:", 0.40, 0.80, 1.0)
+        local crafters = VK.GetGuildCraftersForItem and VK:GetGuildCraftersForItem(info.itemId) or {}
+        if #crafters == 0 then
+            GameTooltip:AddLine(L["LBL_NO_CRAFTERS"] or "No synced crafters found yet (posts public order)", 0.58, 0.66, 0.78)
+        else
+            local limit = math.min(5, #crafters)
+            for j = 1, limit do
+                local c = crafters[j]
+                local statusTag = c.online and "|cff38D975[Online]|r" or "|cff64748B[Offline]|r"
+                local recTag = c.knowsRecipe and " |cffFBBF24[Recipe]|r" or ""
+                GameTooltip:AddDoubleLine(c.player .. recTag, statusTag .. " (" .. tostring(c.rank or 0) .. ")", 0.92, 0.95, 0.99, 0.80, 0.85, 0.92)
+            end
+        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L["LBL_ORDER_TIP_HINT"] or "Left-Click: Guild Order  •  Right-Click: Direct to Online Crafter", 0.58, 0.66, 0.78)
+        GameTooltip:Show()
+    end)
+    woBtn:SetScript("OnLeave", function(self)
+        self:SetBackdropColor(0.08, 0.10, 0.15, 0.95)
+        self:SetBackdropBorderColor(0.25, 0.31, 0.41, 0.90)
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    woBtn:Hide()
+    r.woBtn = woBtn
+
+    -- Expandable inline alternatives + reagent breakdown inset panel
     local detail = CreateFrame("Frame", nil, r, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", r, "TOPLEFT", 48, -46)
     detail:SetPoint("TOPRIGHT", r, "TOPRIGHT", -8, -46)
     detail:SetBackdrop({ bgFile = WHITE_TEX, edgeFile = WHITE_TEX, edgeSize = 1 })
     detail:SetBackdropColor(0.03, 0.045, 0.07, 0.95)
     detail:SetBackdropBorderColor(0.18, 0.24, 0.34, 0.85)
+    detail.altLines = {}
     detail.lines = {}
     detail:Hide()
     r.detail = detail
@@ -255,96 +369,245 @@ local function AcquireRow(idx)
     return r
 end
 
-local function RenderReagentBreakdown(row, info)
+local function RenderRowDetail(row, info, slot)
     local d = row.detail
+    if d.altHdr then d.altHdr:Hide() end
+    for i = 1, #d.altLines do d.altLines[i]:Hide() end
+    if d.matHdr then d.matHdr:Hide() end
     for i = 1, #d.lines do d.lines[i]:Hide() end
-    if expandedId ~= info.itemId or not info.matDetails or #info.matDetails == 0 then
+
+    local hasAlts = slot and type(slot.alts) == "table" and #slot.alts > 1
+    local hasMats = info.matDetails and #info.matDetails > 0
+    if not slot or expandedKey ~= slot.key or (not hasAlts and not hasMats) then
         d:Hide()
         return 46
     end
 
-    local hdr = d.lines[1]
-    if not hdr then
-        hdr = CreateFrame("Frame", nil, d)
-        hdr:SetHeight(20)
-        local fs = hdr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fs:SetPoint("LEFT", 8, 0)
-        hdr.text = fs
-        local div = hdr:CreateTexture(nil, "ARTWORK")
-        div:SetHeight(1)
-        div:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 6, 0)
-        div:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -6, 0)
-        div:SetColorTexture(0.18, 0.24, 0.34, 0.80)
-        d.lines[1] = hdr
+    local L = VK.L or {}
+    local y = -4
+
+    -- Section 1: Non-stacking alternatives picker
+    if hasAlts then
+        if not d.altHdr then
+            local hdr = CreateFrame("Frame", nil, d)
+            hdr:SetHeight(20)
+            local fs = hdr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            fs:SetPoint("LEFT", 8, 0)
+            hdr.text = fs
+            local div = hdr:CreateTexture(nil, "ARTWORK")
+            div:SetHeight(1)
+            div:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 6, 0)
+            div:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -6, 0)
+            div:SetColorTexture(0.32, 0.28, 0.16, 0.80)
+            d.altHdr = hdr
+        end
+        d.altHdr:ClearAllPoints()
+        d.altHdr:SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
+        d.altHdr:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, y)
+        local stackTag = (slot.stack and slot.stack ~= "") and ("  |cff94A3B8[" .. slot.stack .. "]|r") or ""
+        d.altHdr.text:SetText("|cffFBBF24" .. (L["LBL_ALTS_HEADER"] or "Alternatives (Pick 1 — Non-Stacking):") .. "|r" .. stackTag)
+        d.altHdr:Show()
+        y = y - 24
+
+        local activeId = VK:GetActiveSlotItem(slot)
+        for i = 1, #slot.alts do
+            local aid = slot.alts[i]
+            local lf = d.altLines[i]
+            if not lf then
+                lf = CreateFrame("Frame", nil, d)
+                lf:SetHeight(21)
+
+                local itemBtn = CreateFrame("Button", nil, lf)
+                itemBtn:SetPoint("TOPLEFT", lf, "TOPLEFT", 8, 0)
+                itemBtn:SetPoint("BOTTOMLEFT", lf, "BOTTOMLEFT", 8, 0)
+                itemBtn:SetWidth(382)
+                itemBtn:SetScript("OnEnter", function(self)
+                    if self._vkAltId and GameTooltip then
+                        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                        pcall(GameTooltip.SetItemByID, GameTooltip, self._vkAltId)
+                        GameTooltip:Show()
+                    end
+                end)
+                itemBtn:SetScript("OnLeave", function()
+                    if GameTooltip then GameTooltip:Hide() end
+                end)
+                lf.itemBtn = itemBtn
+
+                local aIcon = itemBtn:CreateTexture(nil, "ARTWORK")
+                aIcon:SetSize(14, 14)
+                aIcon:SetPoint("LEFT", itemBtn, "LEFT", 2, 0)
+                aIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                lf.aIcon = aIcon
+
+                local aNameFS = itemBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                aNameFS:SetPoint("LEFT", aIcon, "RIGHT", 6, 0)
+                aNameFS:SetWidth(356)
+                aNameFS:SetJustifyH("LEFT")
+                aNameFS:SetWordWrap(false)
+                lf.aNameFS = aNameFS
+
+                local aQtyFS = lf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                aQtyFS:SetPoint("LEFT", 396, 0)
+                aQtyFS:SetWidth(62)
+                aQtyFS:SetJustifyH("RIGHT")
+                lf.aQtyFS = aQtyFS
+
+                local aPriceFS = lf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                aPriceFS:SetPoint("LEFT", 464, 0)
+                aPriceFS:SetWidth(96)
+                aPriceFS:SetJustifyH("RIGHT")
+                lf.aPriceFS = aPriceFS
+
+                local aUseBtn = CreateBorderedBtn(lf, L["BTN_USE"] or "Use", 54, 16, function(self)
+                    if self._vkSlotKey and self._vkAltId then
+                        VK:SetActiveSlotItem(self._vkSlotKey, self._vkAltId)
+                    end
+                end)
+                aUseBtn:SetPoint("RIGHT", lf, "RIGHT", -8, 0)
+                lf.aUseBtn = aUseBtn
+
+                local aActiveFS = lf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                aActiveFS:SetPoint("RIGHT", lf, "RIGHT", -8, 0)
+                aActiveFS:SetWidth(54)
+                aActiveFS:SetJustifyH("CENTER")
+                lf.aActiveFS = aActiveFS
+
+                d.altLines[i] = lf
+            end
+
+            lf:ClearAllPoints()
+            lf:SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
+            lf:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, y)
+            lf.itemBtn._vkAltId = aid
+            lf.aIcon:SetTexture(VK.GetItemIconSafe(aid))
+            local aMeta = VK.ITEMS[aid]
+            local aName = VK.GetItemNameSafe(aid) or (aMeta and aMeta.note) or ("Item #" .. aid)
+            local qHex = GetQualityColorHex(aid)
+            local bisTag = (i == 1) and (" |cff38D975(" .. (L["LBL_BIS_TAG"] or "BiS") .. ")|r") or ""
+            local shortNote = (aMeta and aMeta.note) and ("  |cff64748B• " .. aMeta.note .. "|r") or ""
+            lf.aNameFS:SetText("|cff" .. qHex .. aName .. "|r" .. bisTag .. shortNote)
+
+            local owned = GetOwnedCountSafe(aid)
+            lf.aQtyFS:SetText((owned > 0) and ("|cff38D975x" .. owned .. "|r") or "|cff64748Bx0|r")
+
+            local aPrice = VK:GetItemPrice(aid)
+            lf.aPriceFS:SetText(aPrice and VK.FormatMoney(aPrice) or "|cff64748B-|r")
+
+            local isActive = (aid == activeId)
+            if isActive then
+                lf.aUseBtn:Hide()
+                lf.aActiveFS:SetText("|cffFBBF24" .. (L["LBL_ACTIVE"] or "Active") .. "|r")
+                lf.aActiveFS:Show()
+            else
+                lf.aActiveFS:Hide()
+                lf.aUseBtn._vkSlotKey = slot.key
+                lf.aUseBtn._vkAltId = aid
+                lf.aUseBtn.label:SetText(L["BTN_USE"] or "Use")
+                lf.aUseBtn:Show()
+            end
+            lf:Show()
+            y = y - 22
+        end
+
+        if hasMats then
+            y = y - 6
+        end
     end
-    hdr:ClearAllPoints()
-    hdr:SetPoint("TOPLEFT", d, "TOPLEFT", 0, -4)
-    hdr:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, -4)
-    local profTxt = (info.profId and (VK.profNames[info.profId] or VK.PROF_NAMES_EN[info.profId])) or "-"
-    local liveTag = info.isLiveRecipe and " |cff38D975(live)|r" or ""
-    local craftTag = info.canProf
-        and ("|cff10B981" .. (VK.L["LBL_CRAFTABLE"] or "Craftable now:") .. " " .. tostring(info.craftableNow) .. "|r")
-        or ("|cff94A3B8" .. (VK.L["LBL_PROF_REQUIRED"] or "Profession:") .. " " .. profTxt .. "|r")
-    hdr.text:SetText((VK.L["LBL_MAT_BREAKDOWN"] or "Reagents (Bags + Bank):") .. "  " .. craftTag .. liveTag)
-    hdr:Show()
 
-    local y = -28
-    for i = 1, #info.matDetails do
-        local m = info.matDetails[i]
-        local slotIdx = i + 1
-        local lf = d.lines[slotIdx]
-        if not lf then
-            lf = CreateFrame("Frame", nil, d)
-            lf:SetHeight(20)
-
-            local mIcon = lf:CreateTexture(nil, "ARTWORK")
-            mIcon:SetSize(14, 14)
-            mIcon:SetPoint("LEFT", 10, 0)
-            mIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            lf.mIcon = mIcon
-
-            local nameFS = lf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            nameFS:SetPoint("LEFT", mIcon, "RIGHT", 6, 0)
-            nameFS:SetWidth(272)
-            nameFS:SetJustifyH("LEFT")
-            nameFS:SetWordWrap(false)
-            lf.nameFS = nameFS
-
-            local qtyFS = lf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            qtyFS:SetPoint("LEFT", 312, 0)
-            qtyFS:SetWidth(134)
-            qtyFS:SetJustifyH("RIGHT")
-            lf.qtyFS = qtyFS
-
-            local pFS = lf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            pFS:SetPoint("LEFT", 454, 0)
-            pFS:SetWidth(94)
-            pFS:SetJustifyH("RIGHT")
-            lf.pFS = pFS
-
-            local sBtn = CreateBorderedBtn(lf, VK.L["BTN_AH"] or "AH", 36, 16, function(self)
-                if self._vkMatId and VK.SearchItemOnAH then
-                    VK:SearchItemOnAH(self._vkMatId)
+    -- Section 2: Reagent breakdown for the currently active item
+    if hasMats then
+        if not d.matHdr then
+            local hdr = CreateFrame("Frame", nil, d)
+            hdr:SetHeight(20)
+            local fs = hdr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            fs:SetPoint("LEFT", 8, 0)
+            hdr.text = fs
+            local gBtn = CreateBorderedBtn(hdr, L["BTN_GUILD_ORDER"] or "Guild Order", 88, 16, function()
+                if row._vkInfo and VK.SendWorkOrderToGuildLedger then
+                    VK:SendWorkOrderToGuildLedger(row._vkInfo, false)
                 end
             end)
-            sBtn:SetPoint("RIGHT", lf, "RIGHT", -8, 0)
-            lf.sBtn = sBtn
-
-            d.lines[slotIdx] = lf
+            gBtn:SetPoint("RIGHT", hdr, "RIGHT", -8, 0)
+            hdr.guildOrderBtn = gBtn
+            local div = hdr:CreateTexture(nil, "ARTWORK")
+            div:SetHeight(1)
+            div:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 6, 0)
+            div:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -6, 0)
+            div:SetColorTexture(0.18, 0.24, 0.34, 0.80)
+            d.matHdr = hdr
         end
-        lf:ClearAllPoints()
-        lf:SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
-        lf:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, y)
-        lf.mIcon:SetTexture(VK.GetItemIconSafe(m.itemId))
-        local mName = VK.GetItemNameSafe(m.itemId) or ("Item #" .. m.itemId)
-        lf.nameFS:SetText(mName .. " |cff94A3B8(x" .. m.perCraft .. ")|r")
-        local qCol = (m.have >= m.need) and "38D975" or "F59E0B"
-        local bankTxt = (m.inBank > 0) and (" (" .. m.inBank .. " " .. (VK.L["LBL_BANK"] or "bank") .. ")") or ""
-        lf.qtyFS:SetText(string.format("|cff%s%d / %d|r%s", qCol, m.have, m.need, bankTxt))
-        lf.pFS:SetText(m.unit and VK.FormatMoney(m.unit) or "-")
-        lf.sBtn._vkMatId = m.itemId
-        lf:Show()
-        y = y - 21
+        d.matHdr:ClearAllPoints()
+        d.matHdr:SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
+        d.matHdr:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, y)
+        if d.matHdr.guildOrderBtn then
+            d.matHdr.guildOrderBtn.label:SetText(L["BTN_GUILD_ORDER"] or "Guild Order")
+            d.matHdr.guildOrderBtn:SetShown(VK.HasGuildLedgerAPI and VK:HasGuildLedgerAPI() and info.profId ~= nil)
+        end
+        local profTxt = (info.profId and (VK.profNames[info.profId] or VK.PROF_NAMES_EN[info.profId])) or "-"
+        local liveTag = info.isLiveRecipe and " |cff38D975(live)|r" or ""
+        local craftTag = info.canProf
+            and ("|cff10B981" .. (L["LBL_CRAFTABLE"] or "Craftable now:") .. " " .. tostring(info.craftableNow) .. "|r")
+            or ("|cff94A3B8" .. (L["LBL_PROF_REQUIRED"] or "Profession:") .. " " .. profTxt .. "|r")
+        d.matHdr.text:SetText((L["LBL_MAT_BREAKDOWN"] or "Reagents (Bags + Bank):") .. "  " .. craftTag .. liveTag)
+        d.matHdr:Show()
+        y = y - 24
+
+        for i = 1, #info.matDetails do
+            local m = info.matDetails[i]
+            local lf = d.lines[i]
+            if not lf then
+                lf = CreateFrame("Frame", nil, d)
+                lf:SetHeight(20)
+
+                local mIcon = lf:CreateTexture(nil, "ARTWORK")
+                mIcon:SetSize(14, 14)
+                mIcon:SetPoint("LEFT", 10, 0)
+                mIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                lf.mIcon = mIcon
+
+                local nameFS = lf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                nameFS:SetPoint("LEFT", mIcon, "RIGHT", 6, 0)
+                nameFS:SetWidth(272)
+                nameFS:SetJustifyH("LEFT")
+                nameFS:SetWordWrap(false)
+                lf.nameFS = nameFS
+
+                local qtyFS = lf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                qtyFS:SetPoint("LEFT", 312, 0)
+                qtyFS:SetWidth(134)
+                qtyFS:SetJustifyH("RIGHT")
+                lf.qtyFS = qtyFS
+
+                local pFS = lf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                pFS:SetPoint("LEFT", 454, 0)
+                pFS:SetWidth(94)
+                pFS:SetJustifyH("RIGHT")
+                lf.pFS = pFS
+
+                local sBtn = CreateBorderedBtn(lf, L["BTN_AH"] or "AH", 36, 16, function(self)
+                    if self._vkMatId and VK.SearchItemOnAH then
+                        VK:SearchItemOnAH(self._vkMatId)
+                    end
+                end)
+                sBtn:SetPoint("RIGHT", lf, "RIGHT", -8, 0)
+                lf.sBtn = sBtn
+
+                d.lines[i] = lf
+            end
+            lf:ClearAllPoints()
+            lf:SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
+            lf:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, y)
+            lf.mIcon:SetTexture(VK.GetItemIconSafe(m.itemId))
+            local mName = VK.GetItemNameSafe(m.itemId) or ("Item #" .. m.itemId)
+            lf.nameFS:SetText(mName .. " |cff94A3B8(x" .. m.perCraft .. ")|r")
+            local qCol = (m.have >= m.need) and "38D975" or "F59E0B"
+            local bankTxt = (m.inBank > 0) and (" (" .. m.inBank .. " " .. (L["LBL_BANK"] or "bank") .. ")") or ""
+            lf.qtyFS:SetText(string.format("|cff%s%d / %d|r%s", qCol, m.have, m.need, bankTxt))
+            lf.pFS:SetText(m.unit and VK.FormatMoney(m.unit) or "-")
+            lf.sBtn._vkMatId = m.itemId
+            lf:Show()
+            y = y - 21
+        end
     end
 
     local detailH = (-y) + 6
@@ -361,6 +624,7 @@ function VK:InitMainFrame()
     local f = CreateFrame("Frame", "VialKitMainFrame", UIParent, "BackdropTemplate")
     f:SetSize(WIN_W, WIN_H)
     f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(true)
@@ -477,7 +741,7 @@ function VK:InitMainFrame()
         local mKey = VK.MODES[i]
         local b = CreateBorderedBtn(f, modeLabels[mKey] or mKey, 140, 26, function()
             VK:EnsureDB().mode = mKey
-            expandedId = nil
+            expandedKey = nil
             VK:RefreshMainFrame()
         end)
         b:SetPoint("TOPLEFT", f, "TOPLEFT", mx, -72)
@@ -525,9 +789,9 @@ function VK:InitMainFrame()
     end
     AddColLabel(L["COL_CONSUMABLE"] or "Consumable", 48, 252, "LEFT")
     AddColLabel(L["COL_STOCK"] or "Have / Goal", 308, 96, "CENTER")
-    AddColLabel(L["COL_ACTION"] or "Action", 412, 82, "CENTER")
-    AddColLabel(L["COL_AH_UNIT"] or "AH Unit", 500, 84, "RIGHT")
-    AddColLabel(L["COL_SEARCH"] or "Search", 594, 92, "RIGHT")
+    AddColLabel(L["COL_ACTION"] or "Action", 410, 82, "CENTER")
+    AddColLabel(L["COL_AH_UNIT"] or "AH Unit", 496, 72, "RIGHT")
+    AddColLabel(L["COL_SEARCH"] or "Search", 572, 114, "RIGHT")
 
     -- ScrollFrame for consumable rows
     local sf = CreateFrame("ScrollFrame", "VialKitScrollFrame", f, "UIPanelScrollFrameTemplate")
@@ -643,9 +907,9 @@ function VK:RefreshMainFrame()
         SetBtnActive(btn, db.cat == k, false)
     end
 
-    -- Build current kit analysis
+    -- Build current kit analysis from conflict-free slots (only active pick counts)
     VK.WipeTable(lastAnalysis)
-    local itemIds = self:GetKitForProfile(cf, specIdx, lvl, db.mode)
+    local slots = self:GetKitSlotsForProfile(cf, specIdx, lvl, db.mode)
     local buySum, smartSum = 0, 0
     local readyCount, totalCount = 0, 0
 
@@ -653,8 +917,10 @@ function VK:RefreshMainFrame()
 
     local y = 0
     local shownIdx = 0
-    for i = 1, #itemIds do
-        local info = self:AnalyzeItem(itemIds[i])
+    for i = 1, #slots do
+        local slot = slots[i]
+        local activeId = self:GetActiveSlotItem(slot)
+        local info = activeId and self:AnalyzeItem(activeId) or nil
         if info then
             lastAnalysis[#lastAnalysis + 1] = info
             totalCount = totalCount + 1
@@ -665,8 +931,13 @@ function VK:RefreshMainFrame()
             if ItemMatchesCat(info.meta.cat, db.cat) then
                 shownIdx = shownIdx + 1
                 local r = AcquireRow(shownIdx)
+                local hasAlts = (#slot.alts > 1)
+                local hasMats = (info.matDetails and #info.matDetails > 0)
                 r._vkItemId = info.itemId
-                r._vkCanExpand = (info.matDetails and #info.matDetails > 0)
+                r._vkInfo = info
+                r._vkSlot = slot
+                r._vkSlotKey = slot.key
+                r._vkCanExpand = (hasAlts or hasMats)
 
                 -- Alternating zebra row shading
                 if shownIdx % 2 == 0 then
@@ -685,6 +956,28 @@ function VK:RefreshMainFrame()
                 local nm = VK.GetItemNameSafe(info.itemId) or info.meta.note or ("Item #" .. info.itemId)
                 local qHex = GetQualityColorHex(info.itemId)
                 r.nameFS:SetText("|cff" .. qHex .. nm .. "|r |cff64748B(" .. (L["LBL_LVL_SHORT"] or "Lv") .. (info.meta.minLvl or 1) .. ")|r")
+
+                local textW = hasAlts and 210 or 252
+                r.nameFS:SetWidth(textW)
+                r.noteFS:SetWidth(textW)
+
+                if hasAlts then
+                    local pinned = (expandedKey == slot.key) or (activeId ~= slot.alts[1])
+                    r.altBtn._vkPinned = pinned
+                    r.altBtn.label:SetText(L["BTN_ALT"] or "Alt")
+                    if pinned then
+                        r.altBtn:SetBackdropColor(0.14, 0.12, 0.06, 0.96)
+                        r.altBtn:SetBackdropBorderColor(0.92, 0.72, 0.24, 0.98)
+                        r.altBtn.label:SetTextColor(1.00, 0.87, 0.38)
+                    else
+                        r.altBtn:SetBackdropColor(0.08, 0.10, 0.15, 0.95)
+                        r.altBtn:SetBackdropBorderColor(0.25, 0.31, 0.41, 0.90)
+                        r.altBtn.label:SetTextColor(0.82, 0.86, 0.93)
+                    end
+                    r.altBtn:Show()
+                else
+                    r.altBtn:Hide()
+                end
 
                 local note = info.meta.note or ""
                 if note ~= "" and string.lower(note) ~= string.lower(nm) then
@@ -717,8 +1010,13 @@ function VK:RefreshMainFrame()
                     r.priceFS:SetText("|cff64748B-|r")
                 end
 
-                r.matsBtn:SetShown(r._vkCanExpand)
-                local rowH = RenderReagentBreakdown(r, info)
+                r.matsBtn:SetShown(hasMats)
+                if r.woBtn then
+                    local showWO = (VK.HasGuildLedgerAPI and VK:HasGuildLedgerAPI() and info.profId ~= nil)
+                    r.woBtn.label:SetText(L["BTN_ORDER"] or "WO")
+                    r.woBtn:SetShown(showWO)
+                end
+                local rowH = RenderRowDetail(r, info, slot)
                 r:SetHeight(rowH)
                 r:ClearAllPoints()
                 r:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
@@ -760,9 +1058,10 @@ end
 function VK:SearchMissingKitOnAH(matsMode)
     if #lastAnalysis == 0 then
         local cf, specIdx, _, lvl = self:GetEffectiveProfile()
-        local ids = self:GetKitForProfile(cf, specIdx, lvl, VK:EnsureDB().mode)
-        for i = 1, #ids do
-            local info = self:AnalyzeItem(ids[i])
+        local slots = self:GetKitSlotsForProfile(cf, specIdx, lvl, VK:EnsureDB().mode)
+        for i = 1, #slots do
+            local activeId = self:GetActiveSlotItem(slots[i])
+            local info = activeId and self:AnalyzeItem(activeId) or nil
             if info then lastAnalysis[#lastAnalysis + 1] = info end
         end
     end

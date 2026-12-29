@@ -7,7 +7,7 @@ local ADDON_NAME, VK = ...
 _G.VialKit = VK
 
 VK.name        = ADDON_NAME
-VK.version     = "0.1.0"
+VK.version     = "1.0.0"
 VK.L           = VK.L or {}
 VK.professions = {} -- [skillLineID] = rank
 VK.profNames   = {} -- [skillLineID] = name
@@ -47,6 +47,7 @@ VK.DEFAULTS = {
     minimapShown  = true,
     minimapAngle  = 210,
     goals         = {}, -- [itemId] = customQty
+    altPicks      = {}, -- [slotKey] = chosenItemId
     liveRecipes   = {}, -- [itemId] = { prof = id, mats = { { id, qty }, ... } }
     ahPrices      = {}, -- [itemId] = copperPrice
     windowPoint   = "CENTER",
@@ -111,6 +112,7 @@ function VK:EnsureDB()
         end
     end
     if type(db.goals) ~= "table" then db.goals = {} end
+    if type(db.altPicks) ~= "table" then db.altPicks = {} end
     if type(db.liveRecipes) ~= "table" then db.liveRecipes = {} end
     if type(db.ahPrices) ~= "table" then db.ahPrices = {} end
     local validMode = false
@@ -335,6 +337,53 @@ function VK.CycleValue(list, cur)
         end
     end
     return list[1]
+end
+
+function VK.MakeSlotKey(alts)
+    if type(alts) ~= "table" or #alts == 0 then return "" end
+    local parts = {}
+    for i = 1, #alts do
+        parts[i] = tostring(alts[i])
+    end
+    return table.concat(parts, ",")
+end
+
+function VK:GetActiveSlotItem(slot)
+    if type(slot) ~= "table" or type(slot.alts) ~= "table" or #slot.alts == 0 then
+        return nil
+    end
+    local db = self:EnsureDB()
+    local picked = db.altPicks and db.altPicks[slot.key]
+    if picked then
+        for i = 1, #slot.alts do
+            if slot.alts[i] == picked then
+                return picked
+            end
+        end
+    end
+    return slot.alts[1]
+end
+
+function VK:SetActiveSlotItem(slotKey, itemId)
+    if not slotKey or slotKey == "" or type(itemId) ~= "number" then return end
+    local db = self:EnsureDB()
+    db.altPicks[slotKey] = itemId
+    if self.IsMainFrameShown and self:IsMainFrameShown() and self.RefreshMainFrame then
+        self:RefreshMainFrame()
+    end
+end
+
+function VK:CycleSlotItem(slot)
+    if type(slot) ~= "table" or type(slot.alts) ~= "table" or #slot.alts < 2 then return end
+    local activeId = self:GetActiveSlotItem(slot)
+    local nextId = slot.alts[1]
+    for i = 1, #slot.alts do
+        if slot.alts[i] == activeId then
+            nextId = slot.alts[(i % #slot.alts) + 1]
+            break
+        end
+    end
+    self:SetActiveSlotItem(slot.key, nextId)
 end
 
 local function HandleSlash(msg)

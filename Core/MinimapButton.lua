@@ -1,6 +1,6 @@
 -- Copyright (c) 2026 Hachi (realHachiDog). All Rights Reserved.
 -- VialKit - Core\MinimapButton.lua
--- Zero-library draggable minimap button using VialKit Logo #1 (Media\Icon.tga)
+-- Zero-library draggable circular minimap button using VialKit Logo (Media\Icon.tga)
 
 local _, VK = ...
 
@@ -11,7 +11,10 @@ local function PositionButton()
     if not btn or not Minimap then return end
     local db = VK:EnsureDB()
     local angle = math.rad(db.minimapAngle or 210)
-    local radius = ((Minimap.GetWidth and Minimap:GetWidth() or 140) * 0.5) + 8
+    local radius = 80
+    if Minimap.GetWidth and Minimap:GetWidth() and Minimap:GetWidth() > 50 then
+        radius = (Minimap:GetWidth() * 0.5) + 8
+    end
     btn:ClearAllPoints()
     btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
 end
@@ -25,36 +28,53 @@ function VK:InitMinimapButton()
     if btn or not Minimap then return btn end
 
     local b = CreateFrame("Button", "VialKitMinimapButton", Minimap)
-    b:SetSize(31, 31)
+    b:SetSize(32, 32)
     b:SetFrameStrata("MEDIUM")
     b:SetFrameLevel(8)
+    b:SetToplevel(true)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:RegisterForDrag("LeftButton")
 
-    local icon = b:CreateTexture(nil, "BACKGROUND")
-    icon:SetSize(21, 21)
-    icon:SetPoint("CENTER", 0, 0)
+    -- Circular dark minimap backdrop (matches native Blizzard buttons)
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetSize(20, 20)
+    bg:SetPoint("TOPLEFT", b, "TOPLEFT", 7, -5)
+    bg:SetTexture(136467) -- Interface\Minimap\UI-Minimap-Background
+
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER", b, "CENTER", 0, 1)
     icon:SetTexture(ICON_TEX)
-    icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
-    if icon.SetMask then
-        pcall(icon.SetMask, icon, "Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    if b.CreateMaskTexture then
+        local mask = b:CreateMaskTexture()
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(icon)
+        icon:AddMaskTexture(mask)
     end
 
     local border = b:CreateTexture(nil, "OVERLAY")
-    border:SetSize(53, 53)
+    border:SetSize(54, 54)
     border:SetPoint("TOPLEFT", 0, 0)
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-    hl:SetBlendMode("ADD")
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
 
-    b:SetScript("OnDragStart", function(self)
-        self:SetScript("OnUpdate", function()
+    local function StopDrag(selfBtn)
+        selfBtn._vkDragging = false
+        selfBtn:SetScript("OnUpdate", nil)
+    end
+
+    b:SetScript("OnDragStart", function(selfBtn)
+        selfBtn._vkDragging = true
+        selfBtn:SetScript("OnUpdate", function(sb)
+            if not sb._vkDragging or (IsMouseButtonDown and not IsMouseButtonDown("LeftButton")) then
+                StopDrag(sb)
+                return
+            end
             local mx, my = Minimap:GetCenter()
             local cx, cy = GetCursorPosition()
-            local scale = (UIParent and UIParent:GetEffectiveScale()) or 1
+            local scale = (Minimap and Minimap:GetEffectiveScale()) or (UIParent and UIParent:GetEffectiveScale()) or 1
             if mx and my then
                 local deg = math.deg(math.atan2((cy / scale) - my, (cx / scale) - mx))
                 VK:EnsureDB().minimapAngle = deg
@@ -62,9 +82,7 @@ function VK:InitMinimapButton()
             end
         end)
     end)
-    b:SetScript("OnDragStop", function(self)
-        self:SetScript("OnUpdate", nil)
-    end)
+    b:SetScript("OnDragStop", StopDrag)
 
     b:SetScript("OnClick", function(_, mouseBtn)
         if mouseBtn == "RightButton" then
@@ -77,9 +95,9 @@ function VK:InitMinimapButton()
         end
     end)
 
-    b:SetScript("OnEnter", function(self)
+    b:SetScript("OnEnter", function(selfBtn)
         if GameTooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetOwner(selfBtn, "ANCHOR_LEFT")
             GameTooltip:AddLine("VialKit v" .. VK.version, 0.06, 0.73, 0.51)
             GameTooltip:AddLine(VK.L["LBL_MINIMAP_TIP"] or "Left-Click: Toggle VialKit  •  Right-Click: Switch Mode", 0.85, 0.88, 0.92)
             GameTooltip:Show()
