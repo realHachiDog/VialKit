@@ -1,0 +1,13 @@
+package-as: VialKit
+
+enable-nolib-creation: no
+
+ignore:
+  - .git
+  - .gitignore
+  - .github
+  - .agents
+  - .vscode
+  - README.md
+  - LICENSE
+  - z_Assets

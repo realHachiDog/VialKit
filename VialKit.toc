@@ -1,0 +1,23 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: VialKit
+## Notes: Smart consumables & crafting advisor for WoW: Forever (1-60 leveling, budget, pre-BiS, raid BiS, resistance). Checks your professions, bags, bank, and Auction House prices.
+## IconTexture: Interface\AddOns\VialKit\Media\Icon
+## Author: Hachi (realHachiDog)
+## Version: 0.1.0
+## OptionalDeps: Auctionator
+## SavedVariables: VialKitDB
+## DefaultState: enabled
+
+Locales\enUS.lua
+Locales\deDE.lua
+Locales\frFR.lua
+Locales\esES.lua
+
+Core\Init.lua
+Data\Consumables.lua
+Data\ClassPresets.lua
+Core\CraftEngine.lua
+Core\AuctionBridge.lua
+Core\MainFrame.lua
+Core\MinimapButton.lua
