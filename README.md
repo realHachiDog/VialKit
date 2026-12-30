@@ -29,6 +29,7 @@ It checks **what you actually need** for your class, spec, and level, compares *
 - **Alt Inspector & Draggable Minimap Button:**
   - Preview any class, spec, or level (10–60) on the fly, click `Auto` to snap back to your character.
   - Crisp circular minimap button (**Left-Click** toggles VialKit, **Right-Click** cycles modes).
+- **Modern 3-Theme UI & Smooth Animations:** Crisp 1-pixel borders, custom thin scrollbar, pixel-snapped icon set, subtle GPU-accelerated transitions, and live **Obsidian / Midnight / Forest** theme switching.
 - **Lightweight & Multi-Language:**
   - **Zero bundled external libraries.** Pure Lua 5.1, native `16001` APIs only.
   - **4 Locales** at 100% key parity: `enUS`, `deDE`, `frFR`, `esES`.

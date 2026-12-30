@@ -70,10 +70,18 @@ local function AttachAuctionHouseButton()
     if not ahButton then
         local b = CreateFrame("Button", "VialKitAHButton", ahf, "BackdropTemplate")
         b:SetSize(132, 22)
-        b:SetBackdrop({ bgFile = WHITE_TEX, edgeFile = WHITE_TEX, edgeSize = 1 })
-        b:SetBackdropColor(0.06, 0.08, 0.12, 0.96)
-        b:SetBackdropBorderColor(0.82, 0.66, 0.24, 0.95)
-        b._vkBorderR, b._vkBorderG, b._vkBorderB = 0.82, 0.66, 0.24
+        local edge = VK.GetCrispEdgeSize and VK.GetCrispEdgeSize(b) or 1
+        b:SetBackdrop({ bgFile = WHITE_TEX, edgeFile = WHITE_TEX, edgeSize = edge })
+        local t = VK.GetTheme and VK.GetTheme() or nil
+        if t then
+            b:SetBackdropColor(t.headerBg[1], t.headerBg[2], t.headerBg[3], 0.96)
+            b:SetBackdropBorderColor(t.accent2[1], t.accent2[2], t.accent2[3], 0.95)
+            b._vkBorderR, b._vkBorderG, b._vkBorderB = t.accent2[1], t.accent2[2], t.accent2[3]
+        else
+            b:SetBackdropColor(0.06, 0.08, 0.12, 0.96)
+            b:SetBackdropBorderColor(0.82, 0.66, 0.24, 0.95)
+            b._vkBorderR, b._vkBorderG, b._vkBorderB = 0.82, 0.66, 0.24
+        end
 
         local icon = b:CreateTexture(nil, "ARTWORK")
         icon:SetSize(16, 16)
@@ -107,7 +115,12 @@ local function AttachAuctionHouseButton()
         end)
         b:SetScript("OnLeave", function(self)
             self._vkHover = false
-            self:SetBackdropColor(0.06, 0.08, 0.12, 0.96)
+            local t2 = VK.GetTheme and VK.GetTheme() or nil
+            if t2 then
+                self:SetBackdropColor(t2.headerBg[1], t2.headerBg[2], t2.headerBg[3], 0.96)
+            else
+                self:SetBackdropColor(0.06, 0.08, 0.12, 0.96)
+            end
             self:SetBackdropBorderColor(self._vkBorderR or 0.82, self._vkBorderG or 0.66, self._vkBorderB or 0.24, 0.95)
             if GameTooltip then GameTooltip:Hide() end
         end)

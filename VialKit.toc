@@ -4,7 +4,7 @@
 ## Notes: Smart consumables & crafting advisor for WoW: Forever (1-60 leveling, budget, pre-BiS, raid BiS, resistance). Checks your professions, bags, bank, and Auction House prices.
 ## IconTexture: Interface\AddOns\VialKit\Media\Icon
 ## Author: Hachi (realHachiDog)
-## Version: 1.0.0
+## Version: 1.1.0
 ## OptionalDeps: Auctionator, GuildLedgerForever
 ## SavedVariables: VialKitDB
 ## DefaultState: enabled

@@ -7,7 +7,7 @@ local ADDON_NAME, VK = ...
 _G.VialKit = VK
 
 VK.name        = ADDON_NAME
-VK.version     = "1.0.0"
+VK.version     = "1.1.0"
 VK.L           = VK.L or {}
 VK.professions = {} -- [skillLineID] = rank
 VK.profNames   = {} -- [skillLineID] = name
@@ -44,6 +44,7 @@ VK.PROF_NAMES_EN = {
 VK.DEFAULTS = {
     mode          = "leveling",
     cat           = "all",
+    theme         = "obsidian",
     minimapShown  = true,
     minimapAngle  = 210,
     goals         = {}, -- [itemId] = customQty
@@ -56,6 +57,112 @@ VK.DEFAULTS = {
     windowY       = 0,
 }
 
+VK.ICONS = {
+    close   = "Interface\\AddOns\\VialKit\\Media\\ic_close.tga",
+    all     = "Interface\\AddOns\\VialKit\\Media\\ic_all.tga",
+    flask   = "Interface\\AddOns\\VialKit\\Media\\ic_flask.tga",
+    potion  = "Interface\\AddOns\\VialKit\\Media\\ic_potion.tga",
+    food    = "Interface\\AddOns\\VialKit\\Media\\ic_food.tga",
+    weapon  = "Interface\\AddOns\\VialKit\\Media\\ic_weapon.tga",
+    utility = "Interface\\AddOns\\VialKit\\Media\\ic_utility.tga",
+    resist  = "Interface\\AddOns\\VialKit\\Media\\ic_resist.tga",
+    swap    = "Interface\\AddOns\\VialKit\\Media\\ic_swap.tga",
+    mats    = "Interface\\AddOns\\VialKit\\Media\\ic_mats.tga",
+    search  = "Interface\\AddOns\\VialKit\\Media\\ic_search.tga",
+    guild   = "Interface\\AddOns\\VialKit\\Media\\ic_guild.tga",
+    craft   = "Interface\\AddOns\\VialKit\\Media\\ic_craft.tga",
+    theme   = "Interface\\AddOns\\VialKit\\Media\\ic_theme.tga",
+    check   = "Interface\\AddOns\\VialKit\\Media\\ic_check.tga",
+    auto    = "Interface\\AddOns\\VialKit\\Media\\ic_auto.tga",
+}
+
+VK.THEME_ORDER = { "obsidian", "midnight", "forest" }
+
+VK.THEMES = {
+    obsidian = {
+        name       = "Obsidian",
+        bg         = { 0.036, 0.044, 0.064, 0.97 },
+        headerBg   = { 0.048, 0.060, 0.088, 0.98 },
+        cardBg     = { 0.042, 0.054, 0.078, 0.96 },
+        rowA       = { 0.054, 0.070, 0.102, 0.94 },
+        rowB       = { 0.068, 0.088, 0.126, 0.94 },
+        insetBg    = { 0.028, 0.038, 0.060, 0.97 },
+        btnBg      = { 0.078, 0.098, 0.140, 0.95 },
+        btnHover   = { 0.112, 0.142, 0.198, 0.98 },
+        border     = { 0.220, 0.275, 0.365, 0.92 },
+        borderSoft = { 0.165, 0.210, 0.285, 0.85 },
+        accent     = { 0.063, 0.725, 0.506, 1.00 }, -- emerald
+        accent2    = { 0.910, 0.722, 0.259, 1.00 }, -- gold
+        accentHex  = "10B981",
+        accent2Hex = "E8B842",
+    },
+    midnight = {
+        name       = "Midnight",
+        bg         = { 0.032, 0.044, 0.096, 0.97 },
+        headerBg   = { 0.042, 0.058, 0.124, 0.98 },
+        cardBg     = { 0.038, 0.052, 0.110, 0.96 },
+        rowA       = { 0.048, 0.066, 0.136, 0.94 },
+        rowB       = { 0.062, 0.084, 0.164, 0.94 },
+        insetBg    = { 0.026, 0.036, 0.082, 0.97 },
+        btnBg      = { 0.070, 0.094, 0.180, 0.95 },
+        btnHover   = { 0.104, 0.136, 0.245, 0.98 },
+        border     = { 0.235, 0.290, 0.460, 0.92 },
+        borderSoft = { 0.165, 0.215, 0.355, 0.85 },
+        accent     = { 0.580, 0.560, 1.000, 1.00 }, -- periwinkle (BisChat Midnight)
+        accent2    = { 0.380, 0.740, 1.000, 1.00 }, -- sky
+        accentHex  = "948FFF",
+        accent2Hex = "61BDFF",
+    },
+    forest = {
+        name       = "Forest",
+        bg         = { 0.030, 0.060, 0.048, 0.97 },
+        headerBg   = { 0.040, 0.078, 0.062, 0.98 },
+        cardBg     = { 0.036, 0.068, 0.054, 0.96 },
+        rowA       = { 0.046, 0.086, 0.068, 0.94 },
+        rowB       = { 0.058, 0.106, 0.084, 0.94 },
+        insetBg    = { 0.022, 0.048, 0.038, 0.97 },
+        btnBg      = { 0.066, 0.118, 0.094, 0.95 },
+        btnHover   = { 0.098, 0.164, 0.132, 0.98 },
+        border     = { 0.195, 0.335, 0.268, 0.92 },
+        borderSoft = { 0.145, 0.255, 0.204, 0.85 },
+        accent     = { 0.451, 0.859, 0.600, 1.00 }, -- sage (BisChat Forest)
+        accent2    = { 0.886, 0.765, 0.345, 1.00 }, -- warm amber
+        accentHex  = "73DB99",
+        accent2Hex = "E2C358",
+    },
+}
+
+function VK.GetTheme(key)
+    local k = key
+    if not k and type(_G.VialKitDB) == "table" then
+        k = _G.VialKitDB.theme
+    end
+    return (k and VK.THEMES[k]) or VK.THEMES.obsidian
+end
+
+-- Exact 1-physical-pixel border size so 1px Backdrop edges NEVER disappear or drift on non-1.0 UI scales
+function VK.GetPixelUnit(frame)
+    local sc = (frame and frame.GetEffectiveScale and frame:GetEffectiveScale()) or (UIParent and UIParent:GetEffectiveScale()) or 1
+    if GetPhysicalScreenSize then
+        local _, sh = GetPhysicalScreenSize()
+        if sh and sh > 0 and sc > 0 then
+            return 768 / (sh * sc)
+        end
+    end
+    return 1
+end
+
+function VK.SnapPx(frame, val)
+    local px = VK.GetPixelUnit(frame)
+    if px <= 0 then return val end
+    return math.floor((val / px) + 0.5) * px
+end
+
+function VK.GetCrispEdgeSize(frame)
+    local px = VK.GetPixelUnit(frame)
+    return math.max(1, math.ceil(px * 100) / 100)
+end
+
 local issecretvalueFn  = rawget(_G, "issecretvalue")
 local canaccessvalueFn = rawget(_G, "canaccessvalue")
 local legacyGetTabs    = rawget(_G, "GetNumTalentTabs")
@@ -64,8 +171,18 @@ local legacyGetSpec    = rawget(_G, "GetSpecialization")
 local legacyItemInfo   = rawget(_G, "GetItemInfo")
 local legacyItemIcon   = rawget(_G, "GetItemIcon")
 
-local itemNameCache = {}
-local itemTexCache  = {}
+local itemNameCache      = {}
+local itemTexCache       = {}
+local requestedItemIds   = {}
+local itemRefreshPending = false
+
+local function RequestItemLoad(itemId)
+    if type(itemId) ~= "number" or requestedItemIds[itemId] then return end
+    if C_Item and C_Item.RequestLoadItemDataByID then
+        requestedItemIds[itemId] = true
+        pcall(C_Item.RequestLoadItemDataByID, itemId)
+    end
+end
 
 function VK.IsSecretValue(v)
     if v == nil then return false end
@@ -120,6 +237,7 @@ function VK:EnsureDB()
         if db.mode == VK.MODES[i] then validMode = true; break end
     end
     if not validMode then db.mode = "leveling" end
+    if not VK.THEMES[db.theme] then db.theme = "obsidian" end
     return db
 end
 
@@ -187,6 +305,7 @@ function VK.GetItemNameSafe(itemId)
             return nm
         end
     end
+    RequestItemLoad(itemId)
     return nil
 end
 
@@ -207,6 +326,7 @@ function VK.GetItemIconSafe(itemId)
             return tex
         end
     end
+    RequestItemLoad(itemId)
     return 134400
 end
 
@@ -426,7 +546,8 @@ _G.SlashCmdList["VIALKIT"] = HandleSlash
 local boot = CreateFrame("Frame")
 boot:RegisterEvent("ADDON_LOADED")
 boot:RegisterEvent("PLAYER_LOGIN")
-boot:SetScript("OnEvent", function(self, event, arg1)
+pcall(boot.RegisterEvent, boot, "GET_ITEM_INFO_RECEIVED")
+boot:SetScript("OnEvent", function(self, event, arg1, arg2)
     if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
         VK:EnsureDB()
     elseif event == "PLAYER_LOGIN" then
@@ -437,5 +558,26 @@ boot:SetScript("OnEvent", function(self, event, arg1)
         if VK.InitMainFrame then VK:InitMainFrame() end
         VK.Print("v" .. VK.version .. " loaded. Type |cffE5B842/vk|r or open the Auction House.")
         self:UnregisterEvent("PLAYER_LOGIN")
+    elseif event == "GET_ITEM_INFO_RECEIVED" then
+        local itemId, success = arg1, arg2
+        if success and type(itemId) == "number" and requestedItemIds[itemId] then
+            requestedItemIds[itemId] = nil
+            itemNameCache[itemId] = nil
+            itemTexCache[itemId] = nil
+            if not itemRefreshPending and VK.IsMainFrameShown and VK:IsMainFrameShown() and VK.RefreshMainFrame then
+                itemRefreshPending = true
+                if C_Timer and C_Timer.After then
+                    C_Timer.After(0.15, function()
+                        itemRefreshPending = false
+                        if VK.IsMainFrameShown and VK:IsMainFrameShown() and VK.RefreshMainFrame then
+                            VK:RefreshMainFrame()
+                        end
+                    end)
+                else
+                    itemRefreshPending = false
+                    VK:RefreshMainFrame()
+                end
+            end
+        end
     end
 end)

@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.1.0 — 2026-12-30
+
+### Added
+- **Modernized UI & Live 3-Theme Switcher:** Unified `12px` rail layout (`748×560`), enclosed list card, exact 1-physical-pixel crisp borders (`VK.GetCrispEdgeSize`), custom thin `6px` scrollbar replacing legacy `UIPanelScrollFrameTemplate`, `2px` top accent gradient bar, and instant theme switching (**Obsidian**, **Midnight**, **Forest**) from the header palette button.
+- **16 Custom Pixel-Snapped Icons:** Tightly auto-cropped `64×64` uncompressed 32-bit BGRA `.tga` icons (`Media\ic_*.tga`) rendered with `TRILINEAR` filtering, `SetSnapToPixelGrid(true)`, and physical pixel-snapped layout (`VK.SnapPx`) for razor-sharp, identical rendering across every row.
+- **Smooth GPU-Accelerated Animations:** Center-scaled fade open/close, top gradient shimmer sweep, sliding mode-tab underline bar, staggered row reveal on view switches, smooth drawer reveal, and subtle button micro-feedback (palette pulse, `Auto` spin, goal stepper badge flash).
+
+### Fixed
+- **Uncached Item Loading (`GET_ITEM_INFO_RECEIVED`):** Added `C_Item.RequestLoadItemDataByID` pre-warming and debounced auto-refresh so cold-cache items (such as *Flask of the Titans*) populate their real name and icon immediately instead of sticking as `?`.
+- **Alternative & Reagent Drawer Dismissal:** Added an explicit close (`X`) button inside the expanded drawer and auto-collapsed the drawer on pick, active row click, filter/profile switch, or window hide.
+
+---
+
 ## v1.0.0 — 2026-12-29
 First public release of **VialKit** for **World of Warcraft: Forever (`16001` / Patch `1.60.1`)**.
 
